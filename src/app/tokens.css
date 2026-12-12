@@ -1,0 +1,121 @@
+:root {
+  color-scheme: light dark;
+  --space-3xs: 2px;
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 40px;
+  --space-2xl: 64px;
+  --space-3xl: 96px;
+  --space-4xl: 144px;
+
+  --text-xs: 0.8125rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.5625rem;
+  --text-2xl: 1.953rem;
+  --text-3xl: 2.441rem;
+  --text-display-s: clamp(2.25rem, 4vw + 0.5rem, 3.75rem);
+  --text-display: clamp(2.75rem, 5vw + 1rem, 5.25rem);
+  --text-section: clamp(2rem, 2.5vw + 1rem, 3.5rem);
+  --text-title: clamp(1.25rem, 0.75vw + 0.875rem, 1.625rem);
+  --text-lead: clamp(1.125rem, 0.35vw + 1rem, 1.375rem);
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms;
+  --dur-short: 220ms;
+  --dur-long: 420ms;
+
+  --container: 1440px;
+  --gutter: 64px;
+  --gap-columns: 32px;
+  --section-gap-s: 120px;
+  --section-gap: 144px;
+  --section-gap-l: 176px;
+
+  --z-base: 1;
+  --z-raised: 10;
+  --z-dropdown: 100;
+  --z-sticky: 200;
+  --z-sticky-nav: 300;
+  --z-modal: 400;
+  --z-toast: 500;
+  --z-tooltip: 600;
+
+  /* Elevated Editorial Light Tokens: Warm Alabaster Ivory + Deep Botanical Pine (OKLCH) */
+  --color-paper: oklch(97.8% 0.009 85);
+  --color-paper-2: oklch(94.6% 0.013 83);
+  --color-paper-3: oklch(90.4% 0.016 81);
+  --color-ink: oklch(18% 0.014 65);
+  --color-ink-2: oklch(31% 0.015 65);
+  --color-muted: oklch(47% 0.014 70);
+  --color-rule: oklch(83% 0.015 80);
+  --color-rule-2: oklch(56% 0.016 75);
+  --color-accent: oklch(42% 0.115 162);
+  --color-accent-2: oklch(36% 0.105 162);
+  --color-accent-ink: oklch(98% 0.008 85);
+  --color-focus: oklch(46% 0.125 162);
+  --color-guide: oklch(42% 0.115 162 / 0.45);
+  --color-error: oklch(47% 0.185 25);
+  --color-success: oklch(42% 0.115 162);
+
+  /* Medium-Inspired Typography Pairing */
+  --font-display: var(--font-source-serif), "Source Serif 4", Georgia, serif;
+  --font-body: var(--font-jakarta), "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-source-serif), "Source Serif 4", Georgia, serif;
+  --font-outlier: var(--font-plex-mono), "IBM Plex Mono", ui-monospace, monospace;
+  --radius-card: 4px;
+  --radius-pill: 4px;
+  --rule-hair: 1px;
+  --shadow-card: none;
+  --tracking-display: -0.02em;
+  --display-weight: 600;
+
+  /* shadcn/ui Semantic Aliases */
+  --background: var(--color-paper);
+  --foreground: var(--color-ink);
+  --card: var(--color-paper-2);
+  --card-foreground: var(--color-ink);
+  --popover: var(--color-paper);
+  --popover-foreground: var(--color-ink);
+  --primary: var(--color-accent);
+  --primary-foreground: var(--color-accent-ink);
+  --secondary: var(--color-paper-2);
+  --secondary-foreground: var(--color-ink);
+  --muted: var(--color-paper-2);
+  --muted-foreground: var(--color-muted);
+  --accent: var(--color-paper-2);
+  --accent-foreground: var(--color-ink);
+  --destructive: var(--color-error);
+  --destructive-foreground: var(--color-accent-ink);
+  --border: var(--color-rule);
+  --input: var(--color-rule-2);
+  --ring: var(--color-focus);
+  --radius: var(--radius-card);
+}
+
+.dark {
+  color-scheme: dark;
+
+  /* Elevated Editorial Dark Tokens: Warm Espresso Ink + Sage-Pine (OKLCH, WCAG AA parity) */
+  --color-paper: oklch(15.5% 0.011 75);
+  --color-paper-2: oklch(20% 0.013 75);
+  --color-paper-3: oklch(24.5% 0.014 75);
+  --color-ink: oklch(94% 0.009 85);
+  --color-ink-2: oklch(81.5% 0.011 82);
+  --color-muted: oklch(68.5% 0.013 78);
+  --color-rule: oklch(31% 0.013 75);
+  --color-rule-2: oklch(52% 0.014 75);
+  --color-accent: oklch(73% 0.115 162);
+  --color-accent-2: oklch(78% 0.11 162);
+  --color-accent-ink: oklch(15% 0.014 162);
+  --color-focus: oklch(75% 0.12 162);
+  --color-guide: oklch(73% 0.115 162 / 0.45);
+  --color-error: oklch(70% 0.165 25);
+  --color-success: oklch(73% 0.115 162);
+}

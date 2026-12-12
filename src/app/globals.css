@@ -1,0 +1,219 @@
+/* Hallmark · shape: Letter · genre: editorial · theme: Specimen (deal 3/3, seed personal-technical-blog-backend-1c93·nosalt·2026-12-10·r0) · redesign: full · modes: light+dark · draw: 92e0cd
+ * hero: Banner (/), Split (/about) · nav: slab · footer: mast · imagery: user portrait and Wisp article covers · signature: NF monogram and Source Serif 4 prose with botanical pine rules
+ * axes: light/editorial-serif/pine · posture: restrained · contrast: pass · fold: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V5 · weakest: none; swapped thin Bodoni hairlines and default Geist for Source Serif 4 and Plus Jakarta Sans with warm ivory and botanical pine parity */
+@import "./tokens.css";
+@import "./base.css";
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  *, *::before, *::after {
+    border-color: var(--color-rule);
+  }
+}
+
+.skip-link {
+  position: absolute;
+  left: var(--space-md);
+  top: calc(-1 * var(--space-3xl));
+  z-index: var(--z-toast);
+  padding: var(--space-xs) var(--space-md);
+  background: var(--color-ink);
+  color: var(--color-paper);
+  border-radius: var(--radius-card);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.skip-link:focus-visible {
+  top: var(--space-md);
+}
+
+/* Medium-inspired serif long-form reading prose */
+.editorial-prose {
+  font-family: var(--font-serif);
+  font-size: 1.125rem;
+  line-height: 1.78;
+  color: var(--color-ink-2);
+}
+
+@media (min-width: 640px) {
+  .editorial-prose {
+    font-size: 1.1875rem;
+  }
+}
+
+.editorial-prose .blog-content {
+  max-width: 68ch;
+  overflow-wrap: break-word;
+}
+
+.editorial-prose .blog-content > * + * {
+  margin-top: 1.45em;
+}
+
+.editorial-prose .blog-content h1,
+.editorial-prose .blog-content h2,
+.editorial-prose .blog-content h3 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-optical-sizing: auto;
+  color: var(--color-ink);
+  letter-spacing: var(--tracking-display);
+  margin-top: 2em;
+  margin-bottom: 0.6em;
+}
+
+.editorial-prose .blog-content h1 {
+  font-size: 2rem;
+  line-height: 1.15;
+}
+
+.editorial-prose .blog-content h2 {
+  font-size: 1.7rem;
+  line-height: 1.18;
+}
+
+.editorial-prose .blog-content h3 {
+  font-size: 1.35rem;
+  line-height: 1.25;
+}
+
+.editorial-prose .blog-content p {
+  max-width: none;
+}
+
+.editorial-prose .blog-content a {
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--color-accent);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.18em;
+}
+
+.editorial-prose .blog-content a:hover {
+  text-decoration-thickness: 2px;
+  color: var(--color-accent);
+}
+
+.editorial-prose .blog-content strong,
+.editorial-prose .blog-content b {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+.editorial-prose .blog-content ul,
+.editorial-prose .blog-content ol {
+  padding-left: var(--space-lg);
+}
+
+.editorial-prose .blog-content ul {
+  list-style-type: disc;
+}
+
+.editorial-prose .blog-content ol {
+  list-style-type: decimal;
+}
+
+.editorial-prose .blog-content li + li {
+  margin-top: 0.5em;
+}
+
+.editorial-prose .blog-content blockquote {
+  margin: 1.75em 0;
+  padding-left: var(--space-lg);
+  border-left: 3px solid var(--color-accent);
+  color: var(--color-ink);
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 1.22rem;
+  line-height: 1.6;
+}
+
+.editorial-prose .blog-content code {
+  font-family: var(--font-outlier);
+  font-size: 0.85em;
+  background-color: var(--color-paper-2);
+  color: var(--color-ink);
+  padding: 0.15em 0.35em;
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-card);
+}
+
+.editorial-prose .blog-content pre {
+  font-family: var(--font-outlier);
+  font-size: 0.875rem;
+  line-height: 1.6;
+  background-color: var(--color-paper-2);
+  color: var(--color-ink);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-card);
+  padding: var(--space-lg);
+  overflow-x: auto;
+}
+
+.editorial-prose .blog-content pre code {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font-size: inherit;
+  display: grid;
+}
+
+.editorial-prose .blog-content [data-rehype-pretty-code-figure] {
+  margin: 1.75em 0;
+}
+
+.editorial-prose .blog-content code[data-theme*=" "] span {
+  color: var(--shiki-light);
+}
+
+.dark .editorial-prose .blog-content code[data-theme*=" "] span {
+  color: var(--shiki-dark);
+}
+
+.editorial-prose .blog-content img {
+  width: 100%;
+  height: auto;
+  margin: 2em 0;
+  border-radius: var(--radius-card);
+  outline: 1px solid var(--color-rule);
+  outline-offset: -1px;
+}
+
+.editorial-prose .blog-content iframe {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 0;
+  border-radius: var(--radius-card);
+  margin: 2em 0;
+}
+
+.editorial-prose .blog-content table {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-collapse: collapse;
+  font-family: var(--font-body);
+  font-size: 0.9375rem;
+  margin: 1.75em 0;
+}
+
+.editorial-prose .blog-content th,
+.editorial-prose .blog-content td {
+  padding: var(--space-xs) var(--space-sm);
+  border-bottom: 1px solid var(--color-rule);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.editorial-prose .blog-content th {
+  font-weight: 500;
+  color: var(--color-ink);
+  border-bottom: 2px solid var(--color-rule-2);
+}

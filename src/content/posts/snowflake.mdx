@@ -1,0 +1,359 @@
+---
+title: snowflake
+status: published
+publishedAt: 2026-12-11
+coverImage: /images/posts/snowflake/coverImage.jpg
+tags: []
+---
+> *Tutorial covering two real-world approaches:*\
+> *3-processor quick start*\
+> *14-processor metadata-driven pipeline*\
+> *everything built with Snowflake Cortex Code.*
+
+Press enter or click to view image in full size
+
+## **Full Loads Are Not Going Away**
+
+CDC and streaming get the headlines, but the reality of enterprise data engineering is different. A significant portion of production pipelines still rely on governed, batch full loads:
+
+* Legacy databases that don’t support change tracking.
+* Vendor systems where you only get read-only access with no triggers or logs.
+* Nightly snapshots that need atomic consistency — downstream analytics cannot read partial states.
+* Regulatory environments requiring strict audit trails of every table refresh.
+
+**Snowflake Openflow** — Snowflake’s managed Apache NiFi service — is a solid platform for building these pipelines. But configuring custom NiFi flows still involves a lot of manual work: wiring processors, setting up JDBC pools, managing FlowFile attributes, and handling error routing.
+
+In this tutorial, I’ll walk through **two real projects** where I used **Snowflake Cortex Code** as a coding assistant to build custom full-load connectors in Openflow:
+
+1. **Quick Start** — PostgreSQL to Snowflake with just 3 processors and Snowpipe Streaming.
+2. **Enterprise-Grade** — SQL Server to Snowflake with 14 processors, metadata-driven orchestration, atomic hash-based swaps, and centralized telemetry.
+
+Along the way, I’ll be transparent about what Cortex Code handled well and where it needed manual intervention.
+
+## **A Quick Note on Cortex Code**
+
+Snowflake Cortex Code is an AI coding assistant integrated into the Snowflake ecosystem. It understands Snowflake SQL, RBAC, and infrastructure objects natively — which makes it useful for generating DDLs, Stored Procedures, and role configurations.
+
+However, it is **not** a specialized NiFi/Openflow tool. For processor-level configuration details, NiFi Expression Language, and `nipyapi` automation, I had to iterate on its suggestions and bring my own Openflow experience. I'll call these moments out as we go.
+
+## **Part 1: Quick Start — PostgreSQL to Snowflake in 3 Processors**
+
+This project aimed to ingest tables from a PostgreSQL database into Snowflake using Openflow with the simplest possible architecture.
+
+## **Step 1: Setting Up Snowflake Infrastructure with Cortex Code**
+
+Before touching Openflow, I needed the Snowflake objects: a dedicated role, user, warehouse, network rule for egress, and an External Access Integration (EAI). This is where Cortex Code was genuinely helpful — I described the requirements in natural language and it generated correct DDLs on the first pass.
+
+**The prompt I used:**
+
+> *“I need to set up Snowflake infrastructure for an Openflow ingestion pipeline from PostgreSQL. Create: (1) a role OPENFLOW\_INGEST\_ROLE, (2) a service user OPENFLOW\_INGEST\_USER, (3) an XSMALL warehouse OPENFLOW\_INGEST\_WH with 60s autosuspend, (4) a network rule for egress to a PostgreSQL host on port 5432, (5) an External Access Integration referencing that network rule. Grant all necessary privileges.”*
+
+Cortex Code produced clean, executable SQL. The result:
+
+Press enter or click to view image in full size
+
+**What worked well:** Cortex Code nailed the Snowflake DDLs, including the correct `CREATE NETWORK RULE` syntax with `TYPE = HOST_PORT` and `MODE = EGRESS`, and the `CREATE EXTERNAL ACCESS INTEGRATION` referencing the network rule. These are newer Snowflake features where getting the syntax right manually can be frustrating.
+
+## **Step 2: Creating the Openflow Runtime**
+
+With the EAI in place, I created the Openflow deployment and runtime:
+
+Press enter or click to view image in full size
+
+## **Step 3: The 3-Processor Flow**
+
+The flow architecture is intentionally minimal:
+
+```
+ListDatabaseTables --> ExecuteSQLRecord --> PutSnowpipeStreaming
+```
+
+```
+flowchart LR
+    subgraph source ["PostgreSQL Source"]
+        PG["pg_sf_mirror_db.public.*"]
+    end
+    
+    subgraph openflow ["Openflow Runtime"]
+        P1["ListDatabaseTables"]
+        P2["ExecuteSQLRecord"]
+        P3["PutSnowpipeStreaming"]
+        P1 --> P2 --> P3
+    end
+    
+    subgraph snowflake ["Snowflake"]
+        SF["OPENFLOW_DB.PUBLIC.*"]
+    end
+    
+    PG --> P1
+    P3 --> SF
+```
+
+**How it works:**
+
+1. **ListDatabaseTables** discovers all tables in the `public` schema of the PostgreSQL database. It runs on a 1-hour interval and emits one FlowFile per table with attributes like `db.table.name` and `db.table.schema`.
+2. **ExecuteSQLRecord** executes `SELECT * FROM ${db.table.schema}.${db.table.name}` for each table, using a `DBCPConnectionPool` configured with the PostgreSQL JDBC driver.
+3. **PutSnowpipeStreaming** writes records directly into Snowflake via Snowpipe Streaming, authenticated with `SNOWFLAKE_MANAGED`. Target table names are derived dynamically from FlowFile attributes.
+
+**Controller Services:**
+
+Press enter or click to view image in full size
+
+**Where Cortex Code helped:** Generating the Parameter Context values, suggesting the correct JDBC driver class name (`org.postgresql.Driver`), and writing the Snowflake grants for the ingestion role.
+
+**Where it didn’t help:** The actual NiFi processor configuration (scheduling, relationship routing, Snowpipe Streaming properties) had to be done manually in the Openflow UI. Cortex Code’s suggestions for NiFi-specific configs were generic and required adjustments.
+
+## **Lesson Learned: Infrastructure First, Connectivity Second**
+
+This project hit a real-world blocker: **the PostgreSQL connection was refused**. The infrastructure was complete and validated, but the source database server wasn’t accepting connections from the Openflow runtime’s egress IP. This is a common scenario — your pipeline can be perfect, but if the network path isn’t open, nothing runs.
+
+**Takeaway:** Always validate source connectivity early. Use a simple `ExecuteSQL` processor with a `SELECT 1` test query before building the full flow.
+
+## **Part 2: Enterprise-Grade — SQL Server with Metadata-Driven Orchestration**
+
+This second project is a production pipeline running against SQL Server databases. It addresses the governance gaps of the quick-start approach: no audit trail, no integrity checks, no centralized configuration.
+
+## **Step 4: The Metadata Control Plane**
+
+Instead of hardcoding table names in NiFi processors, we use a **metadata-driven control plane** in Snowflake. The pipeline reads a configuration table to determine which tables to ingest, and a view generates the dynamic SQL queries.
+
+**The prompt I used with Cortex Code:**
+
+> *“Generate DDL for a metadata control framework in schema DB\_HML\_STAGE.SETTINGS. I need: (1) a FULL\_LOAD table storing source/target mapping, IS\_ACTIVE flag, LOAD\_TYPE, row counts, timestamps, and duration. (2) A PIPELINE\_LOGS table for telemetry. (3) A VW\_FULL\_LOAD view that generates dynamic SELECT statements for active full-load tables.”*
+
+**Cortex Code output (verified and deployed):**
+
+```
+-- Metadata-Driven Control Table
+CREATE OR REPLACE TABLE DB_HML_STAGE.SETTINGS.FULL_LOAD (
+    SOURCE_HOST              VARCHAR(255),
+    SOURCE_DATABASE          VARCHAR(255),
+    SOURCE_SCHEMA            VARCHAR(255),
+    SOURCE_TABLE             VARCHAR(255),
+    TARGET_DATABASE          VARCHAR(255),
+    TARGET_SCHEMA            VARCHAR(255),
+    TARGET_TABLE             VARCHAR(255),
+    IS_ACTIVE                BOOLEAN DEFAULT TRUE,
+    LOAD_TYPE                VARCHAR(50) DEFAULT 'FULL',
+    CREATED_AT               TIMESTAMP_NTZ(9) DEFAULT CURRENT_TIMESTAMP(),
+    ROW_COUNT                NUMBER(38,0),
+    LAST_DT_LOAD             TIMESTAMP_NTZ(9),
+    DURATION_MILISSECONDS    NUMBER(38,0)
+);
+```
+
+```
+-- Centralized Pipeline Telemetry
+CREATE OR REPLACE TABLE DB_HML_STAGE.SETTINGS.PIPELINE_LOGS (
+    SOURCE_HOST     VARCHAR,
+    DATABASE_NAME   VARCHAR,
+    SCHEMA_NAME     VARCHAR,
+    TABLE_NAME      VARCHAR,
+    STATUS          VARCHAR,       -- SUCCESS | ERROR
+    PROCESSOR       VARCHAR,
+    ROW_COUNT       NUMBER(38,0),
+    ERROR_MESSAGE   VARCHAR,
+    LOG_DATETIME    TIMESTAMP_NTZ(9) DEFAULT CURRENT_TIMESTAMP(),
+    LOAD_TYPE       VARCHAR,
+    MESSAGE         VARCHAR
+);-- Dynamic Query View
+CREATE OR REPLACE VIEW DB_HML_STAGE.SETTINGS.VW_FULL_LOAD AS
+SELECT
+    SOURCE_HOST,
+    SOURCE_DATABASE,
+    SOURCE_SCHEMA,
+    SOURCE_TABLE,
+    TARGET_DATABASE,
+    TARGET_SCHEMA,
+    TARGET_TABLE,
+    'SELECT * FROM ' || SOURCE_DATABASE || '.dbo.' || SOURCE_TABLE
+        || ' WITH (NOLOCK)' AS SQL_QUERY
+FROM DB_HML_STAGE.SETTINGS.FULL_LOAD
+WHERE IS_ACTIVE = TRUE AND LOAD_TYPE = 'FULL';
+```
+
+**What Cortex Code got right:** The DDL structure, data types, and the dynamic SQL generation in the view. It correctly suggested `WITH (NOLOCK)` for SQL Server reads after I mentioned the source was a transactional database.
+
+**What I adjusted:** The production `FULL_LOAD` table has additional columns for incremental loads (`COLUMN_NAME_INCREMENT`, `COLUMN_VALUE`, `COLUMN_ID`, `RAW_DB`, `COLUMN_VALUE_MAX`) that I added later as the project grew beyond pure full loads. Cortex Code gave me the base; I extended it.
+
+## **Step 5: The Atomic Swap Stored Procedure**
+
+In production, you never truncate and reload a table that downstream dashboards are actively querying. The pattern is:
+
+1. Load into a **staging** table.
+2. Compare `HASH_AGG(*)` between staging and production.
+3. Only swap if data actually changed.
+
+**The prompt I used:**
+
+*“Write a Stored Procedure DB\_HML\_STAGE.DATABASE.SP\_LOAD\_FULL\_TABLES(SOURCE\_TABLE VARCHAR) that compares HASH\_AGG between STAGE and RAW schemas. If hashes differ, atomically refresh the RAW table. Log errors to PIPELINE\_LOGS.”*
+
+**Cortex Code output (with my annotations):**
+
+```
+CREATE OR REPLACE PROCEDURE DB_HML_STAGE.DATABASE.SP_LOAD_FULL_TABLES(
+    SOURCE_TABLE VARCHAR
+)
+RETURNS VARCHAR
+LANGUAGE SQL
+EXECUTE AS CALLER
+AS
+$$
+DECLARE
+    v_stage_hash VARCHAR;
+    v_target_hash VARCHAR;
+    v_row_count NUMBER;
+BEGIN
+    -- Compute hash on staging table
+    EXECUTE IMMEDIATE
+        'SELECT HASH_AGG(*) FROM DB_HML_STAGE.STAGE.' || :SOURCE_TABLE
+        INTO :v_stage_hash;
+    
+    -- Compute hash on production table
+    EXECUTE IMMEDIATE
+        'SELECT HASH_AGG(*) FROM DB_HML_STAGE.RAW.' || :SOURCE_TABLE
+        INTO :v_target_hash;
+    -- Only swap if data changed
+    IF (:v_stage_hash IS DISTINCT FROM :v_target_hash) THEN
+        EXECUTE IMMEDIATE 'TRUNCATE TABLE DB_HML_STAGE.RAW.' || :SOURCE_TABLE;
+        EXECUTE IMMEDIATE
+            'INSERT INTO DB_HML_STAGE.RAW.' || :SOURCE_TABLE
+            || ' SELECT * FROM DB_HML_STAGE.STAGE.' || :SOURCE_TABLE;
+        EXECUTE IMMEDIATE
+            'SELECT COUNT(*) FROM DB_HML_STAGE.RAW.' || :SOURCE_TABLE
+            INTO :v_row_count;
+        RETURN 'SUCCESS: Updated ' || :SOURCE_TABLE || ' with ' || :v_row_count || ' rows.';
+    ELSE
+        RETURN 'SKIPPED: Hash match. No data changed in ' || :SOURCE_TABLE || '.';
+    END IF;
+EXCEPTION
+    WHEN OTHER THEN
+        INSERT INTO DB_HML_STAGE.SETTINGS.PIPELINE_LOGS (
+            DATABASE_NAME, SCHEMA_NAME, TABLE_NAME,
+            STATUS, PROCESSOR, ERROR_MESSAGE
+        ) VALUES (
+            'DB_HML_STAGE', 'RAW', :SOURCE_TABLE,
+            'ERROR', 'SP_LOAD_FULL_TABLES', SQLERRM
+        );
+        RAISE;
+END;
+$$;
+```
+
+**Important :** This procedure builds SQL via string concatenation, which means the `SOURCE_TABLE` parameter is not sanitized. In this project, the table names come from a controlled metadata table (`FULL_LOAD`) managed by our team, so the risk is contained. However, if you adapt this pattern, consider validating the input against `INFORMATION_SCHEMA.TABLES` or using an allowlist.
+
+```
+sequenceDiagram
+    participant NiFi as Openflow
+    participant SP as SP_LOAD_FULL_TABLES
+    participant Stage as STAGE.table
+    participant Target as RAW.table
+    participant Log as PIPELINE_LOGS
+    
+    NiFi->>SP: CALL SP_LOAD_FULL_TABLES('CUSTOMERS')
+    SP->>Stage: HASH_AGG(*)
+    Stage-->>SP: v_stage_hash
+    SP->>Target: HASH_AGG(*)
+    Target-->>SP: v_target_hash
+    alt Hashes differ
+        SP->>Target: TRUNCATE + INSERT FROM STAGE
+        SP-->>NiFi: SUCCESS with row count
+    else Hashes match
+        SP-->>NiFi: SKIPPED
+    end
+    opt Exception
+        SP->>Log: INSERT error record
+    end
+```
+
+## **Step 6: The 14-Processor Flow**
+
+This is the complete pipeline. Each table configured in `FULL_LOAD` is processed as an individual FlowFile flowing through this topology:
+
+Press enter or click to view image in full size
+
+**Controller Services:**
+
+Press enter or click to view image in full size
+
+**Flow connections and error handling:**
+
+```
+Trigger Pipeline --[success]--> Query Config Table
+Query Config Table --[success]--> Convert Avro to JSON
+Convert Avro to JSON --[success]--> Split Config Records
+Split Config Records --[split]--> Extract SQL Query
+Extract SQL Query --[matched]--> Capture Start Time
+Capture Start Time --[success]--> Truncate Stage Table
+Capture Start Time --[success]--> Count Source Rows (parallel branch)
+Truncate Stage Table --[success]--> Execute SQL Queries
+Execute SQL Queries --[success]--> InsertToSnowflake
+InsertToSnowflake --[success]--> Funnel --> Call Stored Procedure
+Call Stored Procedure --[success]--> Calculate Duration
+Calculate Duration --[success]--> Update Config Table
+```
+
+```
+Count Source Rows --[success]--> Convert Count to JSON --> Extract Source Count --> Log Success-- All failure relationships route to LogMessage / PIPELINE_LOGS
+```
+
+**Where Cortex Code helped most:** Designing the processor topology. When I described the data flow requirements, Cortex Code correctly identified the need for ConvertRecord (Avro to JSON) after ExecuteSQL, the SplitJson step, and the parallel branch for source row counting. It also correctly suggested the `${now():toNumber()}` pattern for duration tracking.
+
+**Where I had to do manual work:** All processor-specific configurations (scheduling, relationship auto-termination, back-pressure settings), Controller Service setup in the Openflow UI, and wiring the connections between processors. Cortex Code gave me the blueprint; the Openflow canvas assembly was hands-on.
+
+## **Step 7: Adding a New Table**
+
+One of the best outcomes of this architecture is that adding a new table to the pipeline requires **zero changes to the Openflow canvas**. You simply insert a row:
+
+```
+INSERT INTO DB_HML_STAGE.SETTINGS.FULL_LOAD (
+    SOURCE_HOST, SOURCE_DATABASE, SOURCE_SCHEMA, SOURCE_TABLE,
+    TARGET_DATABASE, TARGET_SCHEMA, TARGET_TABLE,
+    IS_ACTIVE, LOAD_TYPE, CREATED_AT
+) VALUES (
+    'SQLSERVER', 'MyDatabase', 'dbo', 'Customers',
+    'TARGET_DB', 'BRONZE', 'CUSTOMERS',
+    TRUE, 'FULL', CURRENT_TIMESTAMP()
+);
+```
+
+The next pipeline trigger picks it up automatically from `VW_FULL_LOAD`.
+
+## **Comparing the Two Approaches**
+
+Press enter or click to view image in full size
+
+**When to use which:**
+
+* Use the **Quick Start** when you need to get data flowing fast, don’t need audit trails, and your downstream consumers can handle append-only semantics.
+* Use the **Enterprise-Grade** approach when you need governance, integrity checks, and the ability to add/pause tables without touching the Openflow canvas.
+
+## **What Cortex Code Did Well — and Where It Needed Help**
+
+After using Cortex Code across both projects, here’s my honest assessment:
+
+**Strong areas:**
+
+* **Snowflake DDLs:** Role, user, warehouse, database creation — correct on the first try every time.
+* **Network Rules and EAI:** These are newer features with less documentation. Cortex Code generated valid syntax consistently.
+* **Stored Procedures:** The HASH\_AGG comparison logic, exception handling, and PIPELINE\_LOGS integration were well-structured.
+* **Architectural reasoning:** When I described the staging + swap pattern, Cortex Code correctly identified the need for HASH\_AGG comparison and atomic TRUNCATE + INSERT.
+
+**Areas requiring iteration:**
+
+* **NiFi processor details:** Cortex Code doesn’t have deep knowledge of NiFi processor properties, scheduling options, or relationship routing. Its suggestions were directionally correct but needed manual refinement.
+* **NiFi Expression Language:** Expressions like `${now():toNumber():minus(${start.time})}` required me to validate and adjust the syntax.
+* **nipyapi automation:** Cortex Code’s suggestions for nipyapi Python code used APIs that don’t match the actual library. I wrote the diagnostic scripts manually based on the real nipyapi documentation.
+* **Openflow-specific features:** Snowflake-managed authentication (`SNOWFLAKE_MANAGED`), runtime sizing, and EAI attachment to runtimes required my Openflow experience.
+
+**My takeaway:** Cortex Code is a **strong copilot for Snowflake-native work** (SQL, DDL, RBAC, Stored Procedures). For Openflow/NiFi, it’s useful for high-level architecture and flow topology, but the processor-level configuration is still a hands-on task.
+
+## **Key Takeaways**
+
+1. **Full loads need enterprise governance.** Never truncate production tables directly. Use staging tables with atomic Stored Procedures and hash validation.
+2. **Metadata drives the pipeline.** Keep your Openflow canvas generic. Let Snowflake control tables decide which tables to load, when, and how.
+3. **Start simple, evolve when needed.** The 3-processor approach is a valid starting point. Add metadata control, telemetry, and integrity checks when governance requirements demand it.
+4. **AI copilots accelerate infrastructure, not everything.** Cortex Code saved real time on Snowflake DDLs, RBAC, and Stored Procedures. For NiFi/Openflow configuration, domain expertise still matters.
+5. **Validate connectivity early.** The PostgreSQL project taught me: build a `SELECT 1` test before investing in the full flow. Network rules and firewall configurations are where most time is lost.
+
+\\
